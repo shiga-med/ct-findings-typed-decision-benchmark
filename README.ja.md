@@ -1,114 +1,93 @@
 # ct-findings-typed-decision-benchmark（日本語版）
 
-胸部CTレポートの18所見分類で、追加学習したエンコーダー、生成型LLM、型付き判断（所見ごとの
-Yes/No質問に確率を返す方式）を比べた研究のコードです。内部評価はCT-RATEの英日対応150レポート、
-外部評価は自然な日本語243レポート（RR-Findings）です。
+胸部CTレポートの18所見分類で、追加学習したエンコーダー、生成型LLM、型付き判断を比べた研究の
+コードです（内部評価：CT-RATEの英日対応150レポート、外部評価：RR-Findingsの日本語243レポート）。
 
 [English README](README.md)
 
-コードと設定だけを含みます。レポート本文、ラベル、予測、モデルの重みは含みません。
-データは各配布元から取得してください。
+コードと設定だけを含みます（レポート本文・ラベル・予測・モデルの重みは含みません）。データは
+各配布元から取得してください。各データのライセンスに従います（MITライセンスはコードだけが対象）。
 
-## データと利用条件
-
-| データ | 配布元（固定した版） | ライセンス |
+| データ | 配布元（版） | ライセンス |
 |---|---|---|
 | CT-RATE | [ibrahimhamamci/CT-RATE](https://huggingface.co/datasets/ibrahimhamamci/CT-RATE) `deeca4d8` | CC BY-NC-SA 4.0（先に利用条件への同意が必要） |
 | CT-RATE-JPN | [YYama0/CT-RATE-JPN](https://huggingface.co/datasets/YYama0/CT-RATE-JPN) `41d80fdb` | CC BY-NC-SA 4.0 |
 | RR-Findings | [YYama0/RR-Findings](https://huggingface.co/datasets/YYama0/RR-Findings) `0911b306` | CC BY 4.0 |
 
-各データのライセンスに従い、データも引用してください。コードのMITライセンスはデータに及びません。
-内部評価のラベルはCT-RATE付属の自動ラベル、外部評価のラベルは人手注釈です。
+## やりたいこと別のコマンド
 
-## 準備
+コマンドはすべてリポジトリ直下で実行します。出力は`work/`です。[uv](https://docs.astral.sh/uv/)を使います。
 
-[uv](https://docs.astral.sh/uv/)とPython 3.12を使います。
-
+**インストールしたい**
 ```bash
-uv sync --locked                 # 解析のみ（予測から表を作る）
-uv sync --locked --group api     # Jev、Decisions API、Gemini Decisions、OpenAI生成も使う
-uv sync --locked --group train   # エンコーダーとQwen型付き判断（T1）も使う（Linux＋NVIDIA GPU）
-cp .env.example .env             # 必要なキーを記入
+uv sync --locked                 # 予測から表を作るだけ（Python 3.12）
+uv sync --locked --group api     # API条件も使う（Jev、Decisions API、Gemini、OpenAI）
+uv sync --locked --group train   # エンコーダーとQwen型付き判断も使う（Linux、NVIDIA GPU）
+cp .env.example .env             # キー：OPENAI_API_KEY、TYPESAFE_API_KEY、GEMINI_API_KEY、HF_TOKEN
 ```
 
-キーは環境変数か`.env`からだけ読みます：`OPENAI_API_KEY`、`TYPESAFE_API_KEY`、`GEMINI_API_KEY`（Gemini Decisions）、`HF_TOKEN`（CT-RATEの取得）。
-
-## 手順
-
+**データを取得して分割したい**
 ```bash
-# 1. 取得・照合（SHA-256と監査件数）・分割
-uv run ctfindings prepare
+uv run ctfindings prepare        # 取得、SHA-256と件数の照合、分割
+```
 
-# 2a. エンコーダー（GPU）：学習率3×seed 42、閾値、評価データの予測
+**エンコーダーを学習したい**（GPU。論文は`--seed 42 123 456`）
+```bash
 uv run ctfindings train --condition E1 --language ja
-uv run ctfindings train --condition E1 --language ja --fraction 10     # 学習データ量（1/2・1/10・1/100）
-#     論文は3つのseedを用いた。再現するときは --seed 42 123 456 を加える
+uv run ctfindings train --condition E1 --language ja --fraction 10   # 学習データ1/2・1/10・1/100
+```
 
-# 2b. その他の条件：各1回（--run 1）。まず--dry-runで確認（何も送信しない）
-#     論文では一部の条件を3回実行した。同様にするときは --run 2・--run 3 も実行する
+**APIやローカルモデルの条件を実行したい**（まず`--dry-run`で確認。何も送信しません）
+```bash
 uv run ctfindings predict --condition J1 --language ja --text ja_Checked --set test150 --run 1 --dry-run
 uv run ctfindings predict --condition J1 --language ja --text ja_Checked --set test150 --run 1
+```
+本文：`en`、`ja_MT`、`ja_Revised`、`ja_Checked`、`external`。集合：`dev450`、`test150`、`external`。
+条件は[configs/conditions.yaml](configs/conditions.yaml)。論文は一部の条件を繰り返しました（`--run 2`、`--run 3`）。
+止まった実行は、完了済みの症例を飛ばして再開します。
 
-# 3. 開発450件から閾値（T1。JevとDecisions APIはconfigs/frozen_thresholds.yamlの凍結値）
-uv run ctfindings predict --condition T1 --language en --text en --set dev450 --endpoint http://localhost:8000
+**QwenやMedGemmaをローカルで動かしたい**：[README.md](README.md)の`vllm serve`のコマンドで起動し、
+`--endpoint http://127.0.0.1:8000`を付けます（vLLM 0.31.0、GPU 2基）。MedGemmaでは
+`--language-model-only`と`--reasoning-parser qwen3`を外します（Qwen専用）。
+
+**開発450件で閾値を決めたい**（`--set dev450`の予測の後。JevとDecisions APIは
+[configs/frozen_thresholds.yaml](configs/frozen_thresholds.yaml)の値を使います）
+```bash
 uv run ctfindings thresholds --condition T1 --language en
+```
 
-# 4. 指標と表
+**論文の表を作りたい**
+```bash
 uv run ctfindings evaluate
 uv run ctfindings tables
 ```
 
-出力は`work/`です。止まった`predict`は再実行で完了済みの症例を飛ばします。失敗した要求は1回だけ
-再試行します。回答拒否と無効な出力は除外せず、陰性として数えます。
-
-本文：`en`、`ja_MT`（機械翻訳）、`ja_Revised`（医師修正）、`ja_Checked`（専門医確認）、`external`。
-集合：`dev450`、`test150`、`external`。条件と設定は[configs/conditions.yaml](configs/conditions.yaml)。
-
-ローカルモデル（Qwen・MedGemma）は、[README.md](README.md#local-models-qwen-medgemma)の
-コマンドでvLLM 0.31.0を起動し、`--endpoint`を指定します。
-
-## 出力と論文の表
-
-`work/results/`のファイルと論文の表の対応は[README.md](README.md#outputs-and-paper-tables)の表のとおりです。
-表14は評価データで閾値を取り直した事後解析（上限値）で、妥当な推定値ではありません。
-
-## 再現性
-
-- 1.1.0ではGemini Decisions（`GD1`、`gemini-decision-1`）と第2版の15比較を追加しています。
-  AP・mAPは同率確率をまとめて計算し、同率の症例順に依存しません。
-- 保存済み予測を使ってオフラインで照合します。今回、有料APIの再送・GPU学習は行っていません。
-  API・サンプリングを伴うローカル生成の再実行は論文と一致するとは限らず、モデル版が終了する場合もあります。
-- 出力名は互換性のため旧表番号を維持します。第2版では内部・外部CSVが本文表2〜3・補足S2〜S4、
-  `table12_comparisons.csv`が本文表4（15比較、95%・99.6667%区間）に対応します。
-  校正・効率・実行変動・所見別・閾値取り直しは対応する補足表へ使います。Geminiの外部閾値取り直しは出力しません。
-
-## Gemini Decisions
-
-`uv sync --locked --group api`で準備し、`GEMINI_API_KEY`を設定します。
-SDKは`google-genai==3.6.1`、APIは`v1beta`です。共通18質問を`finding_0`〜`finding_17`に対応させ、
-1要求で送信します。応答に実際の`model_version`がなければ版は不明として記録します。
-
+**GLiClass（補足表S15）を実行したい**（bfloat16対応のNVIDIA GPU 1基。専用の環境を使います）
 ```bash
-# まず送信なしで確認し、実送信するときだけ--dry-runを外す
-uv run ctfindings predict --condition GD1 --language en --text en --set dev450 --run 1 --dry-run
-uv run ctfindings predict --condition GD1 --language ja --text ja_MT --set dev450 --run 1 --dry-run
-# 開発の実送信が終わってから初回閾値を固定する
-uv run ctfindings thresholds --condition GD1 --language en
-uv run ctfindings thresholds --condition GD1 --language ja
-uv run ctfindings predict --condition GD1 --language ja --text ja_Checked --set test150 --run 1 --dry-run
+uv run --locked --project gliclass/modern python gliclass/run_gliclass.py --model modern   # --dry-runで確認
+uv run --locked --project gliclass/qwen   python gliclass/run_gliclass.py --model qwen
+uv run ctfindings gliclass-table
 ```
 
-内部の`en`・`ja_MT`・`ja_Revised`・`ja_Checked`（`test150`）と日本語外部（`external`）を、
-開発集合で定めた閾値で各1回（`--run 1`）実行します。Decisions API（`D1`）と同じく1回の実行です。
-
-要求時間は失敗試行を含みます。失敗試行などのトークン使用量が不明なら、ゼロにせず空欄にします。
-応答版・基盤モデルの派生が不明な場合、要求モデル名から推測しません。
-
-## 試験
-
+**試験を実行したい**
 ```bash
 uv run pytest
 uv run ruff check
 ```
+
+## 出力と原稿の対応
+
+[README.md](README.md#outputs-and-the-manuscript)の表のとおりです。GLiClassは`work/results/gliclass.csv`
+（補足表S15）と`gliclass_differences.csv`（追加学習あり−なしの差、seed 20261128）です。
+
+## 注意
+
+- 著者の保存済み予測でオフライン照合しています（表、閾値、GLiClassのモデル選択）。有料APIの再送・
+  GPU学習の再実行はしていません。APIやサンプリングを伴うローカル実行は論文と一致するとは限らず、
+  サービスの版が終了する場合もあります。
+- 失敗した要求は1回だけ再試行し、回答拒否・無効な出力は陰性として数えます。Gemini Decisionsは
+  応答に版があるときだけ記録します。
+- GLiClassは論文の実行と同じ版（Python 3.11、Transformers 4.48.2・4.44.1＋LLM2Vec）を
+  `gliclass/modern`・`gliclass/qwen`に固定しています。
 
 引用は[CITATION.cff](CITATION.cff)、ライセンスは[MIT](LICENSE)です。

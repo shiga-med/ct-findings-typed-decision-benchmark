@@ -1,0 +1,19 @@
+# GLiClass post hoc analysis (supplementary Table S15): English internal test only.
+# Each finding is given to GLiClass as "<finding><label_suffix>", in the order of labels.yaml.
+# Training uses the 20,444 English training reports; selection uses dev450 at 0.5, as for the
+# encoders (conditions.yaml): earliest best epoch per run, then the learning rate with the
+# highest mean over seeds (ties: lower rate).
+
+models:
+  modern: {model: knowledgator/gliclass-modern-base-v3.0,
+           revision: ac369222ca4375ca66ebaf7fb5220f223514c035, context: 8192}
+  qwen: {model: knowledgator/gliclass-qwen-1.5B-v1.0,
+         revision: fc538577c5ec3c2dfc81909c1b2c5a06f38d7c7d, context: 32768}
+label_suffix: " (present or suspected; not absent or explicitly negated)"
+learning_rates: [1.0e-5, 2.0e-5, 3.0e-5]
+seeds: [42, 123, 456]
+max_epochs: 5
+effective_batch: 16      # reports per optimizer step (micro-batch 1, gradients accumulated)
+weight_decay: 0.01
+max_grad_norm: 1.0
+bootstrap: {repetitions: 10000, seed: 20261128}

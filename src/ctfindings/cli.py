@@ -1,4 +1,4 @@
-"""Command line: prepare, train, predict, thresholds, evaluate, tables.
+"""Command line: prepare, train, predict, thresholds, evaluate, tables, gliclass-table.
 
 Exit codes: 0 success, 1 input or check mismatch, 2 missing credentials or endpoint.
 """
@@ -53,6 +53,7 @@ def main(argv=None):
     p.add_argument("--language", required=True, choices=["en", "ja"])
     sub.add_parser("evaluate", help="metrics for every prediction file")
     sub.add_parser("tables", help="paper tables from the metrics")
+    sub.add_parser("gliclass-table", help="Table S15 from the GLiClass predictions")
     args = parser.parse_args(argv)
     load_env()
     try:
@@ -86,6 +87,9 @@ def run(args):
         return predict(args.work, args.config, args.condition, args.language, args.text, args.set,
                        args.run, endpoint=args.endpoint, seed_salt=args.seed_salt,
                        dry_run=args.dry_run)
+    if args.command == "gliclass-table":
+        from .gliclass import table
+        return table(args.work, args.config)
     from . import tables
     if args.command == "thresholds":
         return tables.thresholds(args.work, args.condition, args.language)

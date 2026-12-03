@@ -1,0 +1,21 @@
+# Environment of the GLiClass Qwen model (versions used for the paper; LLM2Vec makes Qwen
+# bidirectional).
+[project]
+name = "ctfindings-gliclass-qwen"
+version = "1.2.0"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "gliclass @ git+https://github.com/Knowledgator/GLiClass.git@915c86466a82ba73138ee46b8ae6420f94861392",
+  "torch==2.6.0",
+  "transformers==4.44.1",
+  "numpy==1.26.4",
+  "scikit-learn==1.6.1",
+  "pyyaml==6.0.2",
+  "llm2vec==0.2.3",
+  "peft==0.12.0",
+]
+
+[tool.uv]
+package = false
+# indirect dependencies at the versions installed for the paper runs
+constraint-dependencies = ["filelock==4.3.1", "regex==2026.11.25"]
